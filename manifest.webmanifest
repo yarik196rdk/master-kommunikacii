@@ -1,0 +1,17 @@
+{
+  "name": "Мастер коммуникации",
+  "short_name": "Коммуникация",
+  "description": "Курс знакомств и уверенности с живыми диалогами",
+  "lang": "ru",
+  "start_url": "./#/today",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3F2FC",
+  "theme_color": "#6E74F4",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

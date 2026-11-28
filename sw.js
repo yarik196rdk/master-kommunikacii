@@ -1,5 +1,5 @@
 // Офлайн-кэш оболочки приложения. Запросы к API не кэшируются.
-const VERSION = 'mk-v5';
+const VERSION = 'mk-v6';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/content.js', './js/trainers.js', './js/chat.js', './js/ai.js', './js/icons.js', './js/sync.js', './js/config.js',

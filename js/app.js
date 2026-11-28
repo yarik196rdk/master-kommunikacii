@@ -336,7 +336,7 @@ function viewLesson(id, stepArg) {
   } else {
     const t = l.task;
     body = `
-      <div class="card task">
+      <div class="card lesson-task">
         <div class="kicker">Задание с живыми людьми</div>
         <p>${esc(t.text)}</p>
         <div class="minmax"><div><small>Минимум</small><b>${esc(t.min)}</b></div><div><small>Максимум</small><b>${esc(t.max)}</b></div></div>

@@ -353,3 +353,7 @@ body.chat-mode .toast { bottom: 150px; }
 .builder label { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .builder label > span { font-size: 14px; font-weight: 620; }
 .builder textarea { width: 100%; }
+
+/* Карточка задания в уроке */
+.lesson-task p { margin: 6px 0 4px; }
+.lesson-task .btn { margin-top: 10px; }

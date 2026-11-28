@@ -31,6 +31,8 @@ export function newSecret() {
 }
 export const pretty = (s) => s.match(/.{1,4}/g).join('-');
 export const normalize = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// Принимает и сам код, и целую ссылку подключения
+export const parseCode = (s) => normalize(String(s || '').split('/sync/join/').pop());
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -164,7 +166,15 @@ export function schedule() {
 }
 
 export async function enable(secret, { join } = {}) {
-  cfg = { secret: normalize(secret), rev: 0, dirty: true };
+  const code = normalize(secret);
+  if (join) {
+    // При подключении данные на сервере уже должны быть: иначе в коде опечатка
+    let res;
+    try { res = await rpc('mk_sync_get', { p_id: await boxId(code) }); }
+    catch { throw new Error('Нет связи с сервером синхронизации. Проверь интернет и попробуй ещё раз'); }
+    if (!(Array.isArray(res) ? res[0] : res)) throw new Error('По этому коду нет данных. Проверь код на первом устройстве');
+  }
+  cfg = { secret: code, rev: 0, dirty: true };
   persist();
   await pull();
 }

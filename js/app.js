@@ -35,7 +35,7 @@ export function toast(t) {
   el.className = 'toast'; el.textContent = t;
   document.body.appendChild(el);
   setTimeout(() => el.classList.add('show'), 10);
-  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 2200);
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, Math.max(2200, t.length * 70));
 }
 const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? b : c; };
 const fmtDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
@@ -499,8 +499,9 @@ function viewSync(a, b) {
     <p class="muted">Уроки, счётчики, дневник, диалоги и ключ Claude будут одинаковыми на телефоне, планшете и компьютере.</p>
     <p class="muted small">Данные шифруются на устройстве кодом синхронизации. Сервер хранит только зашифрованный блок и прочитать его не может. Код не теряй — без него данные не восстановить.</p></div>
     <button class="btn primary" data-act="sync-create">${ic('cloud')} Включить на этом устройстве</button>
+    <p class="muted small">Только на первом устройстве. На остальных не нажимай, а вставь его код ниже.</p>
     <h2>Уже включено на другом устройстве?</h2>
-    <form class="form" data-form="sync-join"><input name="code" placeholder="Код вида ABCD-EFGH-…" autocomplete="off" autocapitalize="characters">
+    <form class="form" data-form="sync-join"><input name="code" placeholder="Вставь код или ссылку" autocomplete="off" autocapitalize="characters">
     <button class="btn">${ic('link')} Подключить по коду</button></form>`, { back: '#/more' });
   const code = sync.pretty(inf.secret);
   const link = location.origin + location.pathname + '#/sync/join/' + inf.secret;
@@ -664,10 +665,17 @@ Object.assign(actions, trainerActions, {
     catch { prompt('Скопируй вручную:', el.dataset.t); }
   },
   async 'sync-create'() { await sync.enable(sync.newSecret()); toast('Синхронизация включена'); render(); },
-  async 'sync-join'(el) { await sync.enable(el.dataset.code, { join: true }); toast('Устройство подключено'); go('#/sync'); },
+  async 'sync-join'(el) { if (await joinSync(el.dataset.code)) go('#/sync'); },
   'sync-now'() { sync.pull(); },
   'sync-off'() { if (!ui.confirmOff) { ui.confirmOff = true; render(); return; } ui.confirmOff = false; sync.disable(); render(); },
 });
+async function joinSync(raw) {
+  const code = sync.parseCode(raw);
+  if (code.length !== 32) { toast(`Введено ${code.length} из 32 символов. Скопируй код на первом устройстве целиком`); return false; }
+  try { await sync.enable(code, { join: true }); }
+  catch (e) { toast(e.message); return false; }
+  toast('Устройство подключено'); return true;
+}
 function confirmTwice(el, text) {
   if (el.dataset.armed) return true;
   el.dataset.armed = '1'; el.textContent = text; return false;
@@ -719,11 +727,7 @@ const forms = {
   },
 };
 Object.assign(forms, trainerForms, {
-  async 'sync-join'(data) {
-    const c = sync.normalize(data.code);
-    if (c.length !== 32) { toast('Код должен быть из 32 символов'); return; }
-    await sync.enable(c, { join: true }); toast('Устройство подключено'); render();
-  },
+  async 'sync-join'(data) { if (await joinSync(data.code)) render(); },
 });
 export function registerForms(more) { Object.assign(forms, more); }
 document.addEventListener('submit', (e) => {

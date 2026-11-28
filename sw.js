@@ -1,8 +1,9 @@
 // Офлайн-кэш оболочки приложения. Запросы к API не кэшируются.
-const VERSION = 'mk-v4';
+const VERSION = 'mk-v5';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/content.js', './js/trainers.js', './js/chat.js', './js/ai.js', './js/icons.js', './js/sync.js', './js/config.js',
+  './js/mod3_4.js', './js/mod5_7.js', './js/mod8.js', './js/mod9_11.js', './js/mod12_13.js', './js/extra.js',
   './vendor/anthropic-sdk.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];

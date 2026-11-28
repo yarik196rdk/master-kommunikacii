@@ -22,6 +22,8 @@ export function trainerDone(l, i) {
     case 'selftest': return (state.tests[t.id] || []).length > 0;
     case 'ladder': return state.ladder.filter((x) => x.t).length >= 10;
     case 'cost': return state.cost.rows.some((r) => r.a && r.p);
+    case 'thread': return threadDone(t, ans(l, i)) || !!lessonState(l.id).trainers?.[i];
+    case 'link': return t.done === 'checks' ? state.checks.length > 0 : t.done === 'stories' ? state.stories.length > 0 : !!lessonState(l.id).trainers?.[i];
     default: return !!lessonState(l.id).trainers?.[i];
   }
 }
@@ -44,7 +46,8 @@ export function renderTrainer(l, i, standalone) {
     case 'sort': {
       const done = Object.keys(A).length;
       const right = t.items.filter((it, k) => A[k] === it.c).length;
-      return `${intro}${t.items.map((it, k) => {
+      const dlg = t.dialog ? `<div class="card dialog">${t.dialog.map(([who, x]) => `<p><b>${esc(who)}:</b> ${esc(x)}</p>`).join('')}</div>` : '';
+      return `${intro}${dlg}${t.items.map((it, k) => {
         const a = A[k];
         return `<div class="sort-item ${a === undefined ? '' : a === it.c ? 'right' : 'wrong'}"><div>${esc(it.t)}</div>
           <div class="sort-btns">${t.columns.map((c, ci) => `<button class="${a === ci ? 'on' : ''}" data-act="tr-sort" ${D(l, i)} data-k="${k}" data-c="${ci}" ${a !== undefined ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>
@@ -83,13 +86,13 @@ export function renderTrainer(l, i, standalone) {
 
     case 'quick': {
       const u = (ui['q' + key(l, i)] ||= { k: -1 });
-      if (u.k < 0) return `<p class="muted">${t.prompts.length} шаблонных вопросов. На каждый — ${t.seconds} секунд, чтобы написать живой ответ: ответ + деталь + вопрос обратно.</p>
+      if (u.k < 0) return `<p class="muted">${t.intro ? esc(t.intro) + ` ${t.prompts.length} вопросов, на каждый — ${t.seconds} секунд.` : `${t.prompts.length} шаблонных вопросов. На каждый — ${t.seconds} секунд, чтобы написать живой ответ: ответ + деталь + вопрос обратно.`}</p>
         <button class="btn primary small" data-act="tr-quick" ${D(l, i)} data-k="0">Начать</button>
         ${A.list ? `<p class="muted small">Прошлые ответы сохранены ниже.</p>${quickList(l, i, A)}` : ''}`;
       if (u.k >= t.prompts.length) return `<div class="score">Готово!</div>${quickList(l, i, A)}<button class="btn ghost small" data-act="tr-quick" ${D(l, i)} data-k="0">Пройти ещё раз</button>`;
       return `<div class="card quick"><div class="kicker">${u.k + 1} / ${t.prompts.length}</div><div class="big">«${esc(t.prompts[u.k])}»</div>
         <div class="timer" id="qtimer">${t.seconds}</div>
-        <textarea rows="3" id="qans" placeholder="Ответ + деталь + вопрос обратно">${esc((A.list || [])[u.k] || '')}</textarea>
+        <textarea rows="3" id="qans" placeholder="${esc(t.ph || 'Ответ + деталь + вопрос обратно')}">${esc((A.list || [])[u.k] || '')}</textarea>
         <button class="btn primary small" data-act="tr-quick" ${D(l, i)} data-k="${u.k + 1}">Дальше</button></div>`;
     }
 
@@ -97,7 +100,7 @@ export function renderTrainer(l, i, standalone) {
       if (t.mode === 'eye') return `${intro}<div class="cam-wrap"><video id="cam" playsinline muted autoplay></video><div class="timer big-timer" id="ttimer">${fmt(t.seconds)}</div></div>
         <button class="btn primary small" data-act="tr-eye" ${D(l, i)}>Включить камеру и таймер</button>
         <button class="btn ghost small" data-act="tr-mark" ${D(l, i)}>Сделал со своей камерой</button>`;
-      return `<div class="card presence"><div class="timer big-timer" id="ttimer">${fmt(t.seconds)}</div><div id="tfocus" class="muted">Сядь удобно. Фокус будет меняться каждые 20 секунд: звуки → дыхание → пальцы ног.</div>
+      return `${intro}<div class="card presence"><div class="timer big-timer" id="ttimer">${fmt(t.seconds)}</div><div id="tfocus" class="muted">${t.steps ? 'Сядь удобно. Подсказки будут меняться сами — просто следуй им.' : 'Сядь удобно. Фокус будет меняться каждые 20 секунд: звуки → дыхание → пальцы ног.'}</div>
         <button class="btn primary small" data-act="tr-timer" ${D(l, i)}>Старт</button></div>`;
 
     case 'checklist':
@@ -155,6 +158,9 @@ export function renderTrainer(l, i, standalone) {
         <form class="form" data-form="cards">${state.cards.map((c, k) => `<label><span>Карточка ${k + 1}</span><textarea name="c${k}" rows="2" placeholder="Когда, где, что было хорошего">${esc(c)}</textarea></label>`).join('')}
         <button class="btn primary small">Сохранить карточки</button></form>`;
 
+    case 'thread': return renderThread(l, i, A, intro);
+    case 'builder': return renderBuilder(l, i, A, intro);
+    case 'link': return `${intro}<a class="btn primary small" href="${t.href}">${esc(t.btn)}</a>`;
     case 'names': return renderNames(l, i);
     case 'sim': return renderSim(l, i);
 
@@ -177,6 +183,54 @@ function quickList(l, i, A) {
   return `<div class="list">${t.prompts.map((p, k) => (A.list || [])[k] ? `<div class="row"><div><small>«${esc(p)}»</small><div>${esc(A.list[k])}</div></div><button class="x" data-act="tr-quick-save" ${D(l, i)} data-k="${k}" title="В мои фразы">＋</button></div>` : '').join('')}</div>`;
 }
 
+// ───── Нить разговора: найти зацепки и выбрать продолжение ─────
+function renderThread(l, i, A, intro) {
+  return `${intro || '<p class="muted">Отметь все зацепки во фразе собеседника, проверь, а потом выбери лучшее продолжение.</p>'}${l.trainers[i].items.map((it, k) => {
+    const chips = [...it.hooks, ...(it.extra || [])].sort((a, b) => a.localeCompare(b, 'ru'));
+    const sel = A['h' + k] || [];
+    const checked = !!A['c' + k];
+    const o = A['o' + k];
+    return `<div class="card quiz thread"><div class="q">«${esc(it.s)}»</div>
+      <div class="deck">${chips.map((c) => {
+        const on = sel.includes(c), hook = it.hooks.includes(c);
+        const cls = checked ? (hook ? (on ? 'right' : 'miss') : (on ? 'wrong' : 'dim')) : on ? 'on' : '';
+        return `<button class="chip ${cls}" data-act="tr-hook" ${D(l, i)} data-k="${k}" data-v="${esc(c)}" ${checked ? 'disabled' : ''}>${esc(c)}</button>`;
+      }).join('')}</div>
+      ${!checked ? `<button class="btn ghost small" data-act="tr-hook-check" ${D(l, i)} data-k="${k}">Проверить зацепки</button>`
+        : `<p class="why">Зацепки: ${it.hooks.map(esc).join(' · ')}.${it.note ? ' ' + esc(it.note) : ''}</p>
+        ${(it.options || []).map((op, oi) => {
+          const cls = o === undefined ? '' : op.ok ? 'right' : oi === o ? 'wrong' : 'dim';
+          return `<button class="opt ${cls}" data-act="tr-thread-pick" ${D(l, i)} data-k="${k}" data-o="${oi}" ${o !== undefined ? 'disabled' : ''}>${esc(op.t)}${o !== undefined ? `<small>${op.ok ? '✓ ' : '✗ '}${esc(op.why)}</small>` : ''}</button>`;
+        }).join('')}`}
+    </div>`;
+  }).join('')}`;
+}
+const threadDone = (t, A) => t.items.every((it, k) => A['c' + k] && (!it.options || A['o' + k] !== undefined));
+
+// ───── Конструктор: поля → собранный текст ─────
+function builderText(t, A) {
+  const v = t.fields.map((_, k) => (A[k] || '').trim());
+  return t.tpl ? t.tpl.replace(/\{(\d+)\}/g, (_, n) => v[+n] || '…') : v.filter(Boolean).join('\n');
+}
+function renderBuilder(l, i, A, intro) {
+  const t = l.trainers[i];
+  const hasKey = !!state.settings.key;
+  const id = `ai-${l.id.replace('.', '_')}-${i}-b`;
+  const save = t.bank === 'stories' ? (t.split ? 'Каждую строку — в банк историй' : 'В банк историй') : t.bank === 'phrases' ? 'В мои фразы' : '';
+  return `${intro}<div class="card rw builder">
+    ${t.fields.map((f, k) => `<label><span>${esc(f.l)}</span><textarea rows="${f.rows || 2}" data-ans="${key(l, i)}" data-k="${k}" placeholder="${esc(f.ph || '')}">${esc(A[k] || '')}</textarea>
+      ${A.sample && f.s ? `<div class="sample">Пример: ${esc(f.s)}</div>` : ''}</label>`).join('')}
+    <div class="rw-btns">
+      ${t.fields.some((f) => f.s) ? `<button class="btn ghost small" data-act="tr-b-sample" ${D(l, i)}>Пример</button>` : ''}
+      <button class="btn primary small" data-act="tr-b-build" ${D(l, i)}>${t.tpl ? 'Собрать' : 'Готово'}</button>
+      ${t.ai ? `<button class="btn ghost small" data-act="tr-b-check" ${D(l, i)} ${hasKey ? '' : 'disabled title="Нужен ключ API"'}>Проверить с Claude</button>` : ''}
+      ${save ? `<button class="btn ghost small" data-act="tr-b-save" ${D(l, i)}>${save}</button>` : ''}
+    </div>
+    ${A.built && t.tpl ? `<div class="example">${esc(builderText(t, A))}</div>` : ''}
+    <div class="ai-out" id="${id}">${A.ai ? md(A.ai) : ''}</div>
+  </div>`;
+}
+
 // ───── Запомни имена ─────
 function renderNames(l, i) {
   const u = (ui['n' + key(l, i)] ||= { phase: 'intro' });
@@ -196,9 +250,10 @@ function renderNames(l, i) {
 function renderSim(l, i) {
   const S = SIMS[l.trainers[i].id];
   const u = (ui['s' + key(l, i)] ||= { node: null, int: 0, pos: 0, log: [] });
-  if (!u.node) return `<p class="muted">${esc(S.intro)}</p><p class="muted small">Выбирай реплики. Шкалы: интерес собеседников и твоя позиция (снизу ↔ на равных).</p><button class="btn primary small" data-act="tr-sim" ${D(l, i)} data-go="${S.start}">Начать</button>`;
+  if (!u.node) return `<p class="muted">${esc(S.intro)}</p><p class="muted small">Выбирай реплики. ${esc(S.hint || 'Шкалы: интерес собеседников и твоя позиция (снизу ↔ на равных).')}</p><button class="btn primary small" data-act="tr-sim" ${D(l, i)} data-go="${S.start}">Начать</button>`;
   const n = S.nodes[u.node];
-  const meters = `<div class="meters"><div><small>Интерес</small><div class="bar"><i style="width:${Math.max(5, Math.min(100, 50 + u.int * 10))}%"></i></div></div><div><small>Позиция</small><div class="bar"><i style="width:${Math.max(5, Math.min(100, 50 + u.pos * 10))}%"></i></div></div></div>`;
+  const [m1, m2] = S.meters || ['Интерес', 'Позиция'];
+  const meters = `<div class="meters"><div><small>${m1}</small><div class="bar"><i style="width:${Math.max(5, Math.min(100, 50 + u.int * 10))}%"></i></div></div><div><small>${m2}</small><div class="bar"><i style="width:${Math.max(5, Math.min(100, 50 + u.pos * 10))}%"></i></div></div></div>`;
   const last = u.log[u.log.length - 1];
   if (n.end) return `${meters}<div class="card"><div class="big">Финал</div><p>${esc(n.t)}</p></div>
     <h3>Разбор ходов</h3><ol class="sim-log">${u.log.map((x) => `<li><b>${esc(x.t)}</b><br><small>${esc(x.why)}</small></li>`).join('')}</ol>
@@ -275,14 +330,15 @@ export const trainerActions = {
   'tr-timer'(el) {
     const l = L(el), i = I(el), t = l.trainers[i];
     el.disabled = true;
-    const focus = ['🎧 Слушай звуки вокруг — близкие и далёкие.', '🌬 Следи за дыханием: вдох… выдох…', '🦶 Почувствуй пальцы ног. Мысль улетела — мягко вернись.'];
+    const focus = t.steps || ['🎧 Слушай звуки вокруг — близкие и далёкие.', '🌬 Следи за дыханием: вдох… выдох…', '🦶 Почувствуй пальцы ног. Мысль улетела — мягко вернись.'];
+    const per = t.seconds / focus.length;
     let left = t.seconds;
     const f = document.getElementById('tfocus'); f.textContent = focus[0];
     const iv = setInterval(() => {
       const tm = document.getElementById('ttimer'); if (!tm) return clearInterval(iv);
       left--; tm.textContent = fmt(left);
-      document.getElementById('tfocus').textContent = focus[Math.min(2, Math.floor((t.seconds - left) / 20))];
-      if (left <= 0) { clearInterval(iv); tm.textContent = '✓'; document.getElementById('tfocus').textContent = 'Отлично. Так же — «я здесь?» — в разговоре.'; mark(l, i); }
+      document.getElementById('tfocus').textContent = focus[Math.min(focus.length - 1, Math.floor((t.seconds - left) / per))];
+      if (left <= 0) { clearInterval(iv); tm.textContent = '✓'; document.getElementById('tfocus').textContent = t.end || 'Отлично. Так же — «я здесь?» — в разговоре.'; mark(l, i); }
     }, 1000);
   },
   async 'tr-eye'(el) {
@@ -304,10 +360,67 @@ export const trainerActions = {
       if (left <= 0) { clearInterval(iv); stream?.getTracks().forEach((x) => x.stop()); tm.textContent = '✓'; mark(l, i); toast('2 минуты выдержал 💪'); }
     }, 1000);
   },
+  'tr-hook'(el) {
+    const A = ans(L(el), I(el)), k = el.dataset.k, v = el.dataset.v;
+    const s = (A['h' + k] ||= []);
+    const j = s.indexOf(v); if (j >= 0) s.splice(j, 1); else s.push(v);
+    save(); render();
+  },
+  'tr-hook-check'(el) {
+    const l = L(el), i = I(el), A = ans(l, i);
+    A['c' + el.dataset.k] = true;
+    if (threadDone(l.trainers[i], A)) mark(l, i);
+    save(); render();
+  },
+  'tr-thread-pick'(el) {
+    const l = L(el), i = I(el), A = ans(l, i);
+    A['o' + el.dataset.k] = +el.dataset.o;
+    if (threadDone(l.trainers[i], A)) mark(l, i);
+    save(); render();
+  },
+  'tr-b-sample'(el) { const A = ans(L(el), I(el)); A.sample = !A.sample; save(); render(); },
+  'tr-b-build'(el) {
+    const l = L(el), i = I(el), t = l.trainers[i], A = ans(l, i);
+    const need = t.need ?? t.fields.length;
+    if (t.fields.filter((_, k) => (A[k] || '').trim()).length < need) { toast(need === t.fields.length ? 'Заполни все поля' : `Заполни хотя бы ${need} поля`); return; }
+    A.built = true; mark(l, i); save(); render();
+  },
+  'tr-b-save'(el) {
+    const l = L(el), i = I(el), t = l.trainers[i], A = ans(l, i);
+    const text = builderText(t, A).trim();
+    if (!text) { toast('Сначала заполни поля'); return; }
+    if (t.bank === 'phrases') { state.myPhrases.unshift({ t: text, d: today() }); toast('Добавлено в «Мои фразы»'); }
+    else {
+      const items = t.split ? t.fields.flatMap((_, k) => (A[k] || '').split('\n').map((x) => x.replace(/^[-•\d.)\s]+/, '').trim()).filter(Boolean).map((x) => ({ title: x, text: '' })))
+        : [{ title: (t.tpl ? text : (A[0] || '').trim().split('\n')[0]).slice(0, 80) || t.title, text }];
+      const have = new Set(state.stories.map((s) => s.title));
+      let n = 0;
+      for (const it of items) if (!have.has(it.title)) { state.stories.push({ id: Math.random().toString(36).slice(2, 10), ts: Date.now() + n, mt: Date.now(), d: today(), told: 0, ...it }); n++; }
+      toast(n ? `В банке историй +${n}` : 'Это уже есть в банке историй');
+    }
+    mark(l, i); save(); render();
+  },
+  async 'tr-b-check'(el) {
+    const l = L(el), i = I(el), t = l.trainers[i], A = ans(l, i);
+    if (!t.fields.some((_, k) => (A[k] || '').trim())) { toast('Сначала заполни поля'); return; }
+    const out = document.getElementById(`ai-${l.id.replace('.', '_')}-${i}-b`);
+    out.innerHTML = '<p class="muted">Claude думает…</p>'; el.disabled = true;
+    const ai = await import('./ai.js');
+    try {
+      const filled = t.fields.map((f, k) => `${f.l}: ${(A[k] || '—').trim()}`).join('\n');
+      const text = await ai.ask({
+        key: state.settings.key, model: state.settings.model, system: ai.checkPrompt(), maxTokens: 2000,
+        messages: [{ role: 'user', content: `Упражнение «${t.title}» (урок ${l.id} «${l.title}»). ${t.intro || ''}\n${t.check ? 'На что смотреть: ' + t.check + '\n' : ''}\nОтвет пользователя:\n${filled}${t.tpl ? '\n\nСобранный текст: ' + builderText(t, A) : ''}` }],
+        onText: (x) => { out.innerHTML = md(x); },
+      });
+      A.ai = text; save();
+    } catch (e) { out.innerHTML = `<p class="err">${esc(ai.humanError(e))}</p>`; }
+    el.disabled = false;
+  },
   'tr-check-item'(el) {
     const l = L(el), i = I(el), t = l.trainers[i], A = ans(l, i);
     A[+el.dataset.k] = el.checked;
-    if (t.items.every((_, k) => A[k]) && !lessonState(l.id).trainers[i]) {
+    if (t.items.filter((_, k) => A[k]).length >= (t.need || t.items.length) && !lessonState(l.id).trainers[i]) {
       mark(l, i);
       if (t.counter && !A.counted) { A.counted = true; addCount(t.counter, 1); toast('+1 ' + (t.counter === 'videos' ? 'видео' : '')); }
       save(); render(); return;

@@ -57,8 +57,16 @@ export function moduleOpen(m) {
   if (m.soon) return false;
   return !!state.modules[m.id];
 }
+function inModule(r, mid) {
+  if (!mid) return true;
+  if (r.m) return r.m === mid;
+  const op = state.modules[mid]?.opened;
+  return !!op && r.d >= op;
+}
 function countFor(k, mid) {
-  if (k === 'reviews') return state.reviews.filter((r) => !mid || r.m === mid).length;
+  if (k === 'reviews') return state.reviews.filter((r) => inModule(r, mid)).length;
+  if (k === 'checks') return state.checks.filter((r) => inModule(r, mid)).length;
+  if (k === 'storybank') return state.stories.length;
   return state.log.filter((e) => e.k === k && (!mid || e.m === mid)).reduce((a, e) => a + e.n, 0);
 }
 export function moduleExit(m) {
@@ -117,7 +125,7 @@ const TABS = [
   ['talk', 'Диалоги', 'chat'],
   ['more', 'Профиль', 'user'],
 ];
-const TAB_OF = { journal: 'more', review: 'more', phrases: 'more', progress: 'more', settings: 'more', install: 'more', sync: 'more' };
+const TAB_OF = { journal: 'more', review: 'more', phrases: 'more', progress: 'more', settings: 'more', install: 'more', sync: 'more', stories: 'more', repeat: 'more' };
 function syncDot() {
   const st = window.__syncStatus || 'off';
   return `<a class="icon-btn" href="#/sync" aria-label="Синхронизация">${ic(st === 'ok' ? 'cloudOk' : 'cloud')}<span class="dot ${st === 'ok' ? 'ok' : st === 'off' ? 'off' : ''}"></span></a>`;
@@ -136,7 +144,13 @@ function shell(tab, title, body, { back, hello } = {}) {
 }
 
 // Шторка «+»: счётчики и быстрые действия
-const SHEET_COUNTERS = ['approaches', 'names', 'contacts', 'followups', 'rejections', 'events', 'videos'];
+const SHEET_BASE = ['approaches', 'names', 'contacts', 'followups', 'rejections', 'events', 'videos'];
+// Счётчики текущего модуля — первыми, затем базовые
+function sheetCounters() {
+  const m = currentModule();
+  const mod = (m?.exit || []).map((x) => x.k).filter((k) => COUNTERS[k]);
+  return [...new Set([...mod, ...SHEET_BASE])];
+}
 function sheetHTML() {
   const still = ui.sheetShown ? ' still' : '';
   ui.sheetShown = true;
@@ -144,7 +158,7 @@ function sheetHTML() {
   <div class="sheet${still}" role="dialog" aria-label="Быстрые действия">
     <div class="grip"></div>
     <h3>Отметить сегодня</h3>
-    <div class="cnt-list">${SHEET_COUNTERS.map((k) => `
+    <div class="cnt-list">${sheetCounters().map((k) => `
       <div class="cnt-row"><div>${COUNTERS[k].short}<small>всего ${totalCount(k)}</small></div>
         <button data-act="cnt" data-k="${k}" data-n="-1" aria-label="Минус">${ic('minus')}</button>
         <b>${todayCount(k)}</b>
@@ -197,6 +211,7 @@ function viewToday() {
     { href: '#/tool/anchor', on: !!d.anchor, t: 'Якорь уверенности', s: state.anchor.word ? `«${state.anchor.word}» · утром` : 'Утром · 1 минута' },
     { href: '#/tool/warmup', on: !!d.warmup, t: '60 секунд перед подходом', s: 'Назвать страх · дыхание · цель' },
     { href: '#/review', on: !!d.review, t: 'Вечерний разбор и депозит', s: 'Вечером · 5 минут' },
+    dueRepeats().length && { href: '#/repeat', on: false, t: `Повторение: ${dueRepeats().length} ${plural(dueRepeats().length, 'урок', 'урока', 'уроков')}`, s: 'Карточки по пройденному · 2–3 минуты' },
   ].filter(Boolean);
   const hello = `<div class="hello">
     <div><div class="greet">${greeting()}</div><h1>Привет${name ? ', ' + esc(name) : ''} 👋</h1></div>
@@ -226,11 +241,11 @@ function viewToday() {
       <a class="task ${t.on ? 'done' : ''}" href="${t.href}"><span class="circ ${t.on ? 'on' : ''}">${ic('check')}</span><div><b>${esc(t.t)}</b><small>${esc(t.s)}</small></div><span class="chev">${ic('chevron')}</span></a>`).join('')}
     </div>
     <div class="sec-head"><h2>Сегодня отмечено</h2><a href="#/today" data-act="sheet">Отметить ${ic('plus')}</a></div>
-    <div class="card" data-act="sheet" style="cursor:pointer">${['approaches', 'names', 'contacts', 'rejections'].map((k) => `<span class="badge" style="margin:3px 4px 3px 0;display:inline-block">${COUNTERS[k].short}: ${todayCount(k)}</span>`).join('')}
-      ${m ? `<p class="muted small" style="margin:8px 0 0">До выхода из модуля ${m.n}: ${exit.map((x) => `${(COUNTERS[x.k]?.short || 'разборы').toLowerCase()} ${x.have}/${x.need}`).join(' · ')}</p>` : ''}</div>
+    <div class="card" data-act="sheet" style="cursor:pointer">${sheetCounters().slice(0, 5).map((k) => `<span class="badge" style="margin:3px 4px 3px 0;display:inline-block">${COUNTERS[k].short}: ${todayCount(k)}</span>`).join('')}
+      ${m ? `<p class="muted small" style="margin:8px 0 0">До выхода из модуля ${m.n}: ${exit.map((x) => `${(COUNTERS[x.k]?.short || x.label || 'разборы').toLowerCase()} ${x.have}/${x.need}`).join(' · ')}</p>` : ''}</div>
     <div class="sec-head"><h2>Живая практика</h2></div>
     <div class="grid2">
-      <a class="tile" href="#/talk"><span class="ico v">${ic('chat')}</span><b>Диалог с персонажем</b><small>Знакомства в 12 ситуациях</small></a>
+      <a class="tile" href="#/talk"><span class="ico v">${ic('chat')}</span><b>Диалог с персонажем</b><small>${SCENARIOS.length - 1} ситуаций: знакомство, слушание, истории, просьбы</small></a>
       <a class="tile" href="#/coach"><span class="ico g">${ic('compass')}</span><b>Тренер</b><small>Подготовка и разбор реальных случаев</small></a>
     </div>
   `, { hello });
@@ -262,7 +277,7 @@ function viewModule(id) {
   const exit = moduleExit(m);
   return shell('course', `Модуль ${m.n}`, `
     <div class="card"><div class="big">${esc(m.title)}</div><p class="muted">${m.weeks}</p><p>${esc(m.goal)}</p></div>
-    ${!open ? `<div class="card warn"><p>Модуль откроется, когда закончишь предыдущий: все уроки + критерии выхода.</p><button class="btn ghost" data-act="force-open" data-id="${m.id}">Открыть досрочно</button></div>` : ''}
+    ${!open ? `<div class="card warn"><p>Модуль откроется, когда закончишь предыдущий: все его уроки и критерии выхода.</p></div>` : ''}
     <h2>Уроки</h2>
     <div class="list">
       ${m.lessons.map((l) => `<a class="row ${open ? '' : 'locked'}" href="${open ? '#/lesson/' + l.id : '#/module/' + m.id}">
@@ -467,7 +482,9 @@ function viewMore() {
     <div class="menu-group">
       ${row('#/journal', 'journal', '', 'Дневник', 'Вечерние разборы и проверки реальности')}
       ${row('#/progress', 'chart', 'v', 'Прогресс', 'Счётчики, самотесты, лестница страха')}
-      ${row('#/phrases', 'bulb', 'o', 'Банк фраз', 'Открытия, продолжения, выход + мои фразы')}
+      ${row('#/phrases', 'bulb', 'o', 'Банк фраз', 'Открытия, вопросы, эмпатия, просьбы, истории + мои фразы')}
+      ${row('#/stories', 'book', 'v', 'Банк историй', `${state.stories.length} ${plural(state.stories.length, 'история', 'истории', 'историй')} · рассказал вживую ${state.stories.reduce((a, s) => a + (s.told || 0), 0)}`)}
+      ${row('#/repeat', 'refresh', 'g', 'Повторение', dueRepeats().length ? `Сегодня: ${dueRepeats().length} ${plural(dueRepeats().length, 'урок', 'урока', 'уроков')}` : 'Карточки возвращаются через 1, 3, 7 и 21 день')}
       ${row('#/coach', 'compass', 'g', 'Тренер', 'Чат с Claude о твоих ситуациях')}
     </div>
     <h2>Настройки</h2>
@@ -538,16 +555,74 @@ function viewProgress() {
   };
   const ladder = [...state.ladder].filter((x) => x.t).sort((a, b) => a.f - b.f);
   return shell('more', 'Прогресс', `
-    <div class="grid3">${Object.keys(COUNTERS).map((k) => `<div class="stat"><b>${totalCount(k)}</b><small>${COUNTERS[k].short}</small></div>`).join('')}
+    <div class="grid3">${Object.keys(COUNTERS).filter((k) => SHEET_BASE.includes(k) || totalCount(k) > 0).map((k) => `<div class="stat"><b>${totalCount(k)}</b><small>${COUNTERS[k].short}</small></div>`).join('')}
       <div class="stat"><b>${state.reviews.length}</b><small>Разборы</small></div><div class="stat"><b>${state.chats.filter((c) => c.debrief).length}</b><small>ИИ-диалоги</small></div></div>
     <h2>Уроки</h2>
     <p>${allLessons().filter((l) => lessonDone(l.id)).length} из ${allLessons().length} доступных уроков пройдено. День курса: ${dayNum()}.</p>
     <h2>5 секторов самооценки</h2>${st('sectors')}
     <h2>Стартовый замер страха</h2>${st('baseline')}
+    ${tests('masks').length ? `<h2>Маски (урок 3.6)</h2>${st('masks')}` : ''}
+    ${tests('chat').length ? `<h2>Стиль собеседника CHAT</h2>${st('chat')}` : ''}
     <h2>Лестница страха</h2>
     ${ladder.length ? `<div class="list">${ladder.map((x) => `<div class="row"><span class="fear" style="--f:${x.f}">${x.f}</span><div>${esc(x.t)}</div></div>`).join('')}</div>` : '<p class="muted small">Собери её в уроке 0.2.</p>'}
   `, { back: '#/more' });
 }
+// ───────────── Банк историй ─────────────
+function viewStories() {
+  const e = ui.editStory ? state.stories.find((s) => s.id === ui.editStory) : null;
+  const list = [...state.stories].sort((a, b) => (b.told || 0) - (a.told || 0) || b.ts - a.ts);
+  return shell('more', 'Банк историй', `
+    <p class="muted">Твои истории для разговоров, свиданий, собеседований и блога. Цель модуля 8 — 10 историй, три из них рассказаны вживую минимум по 3 раза.</p>
+    <form class="form" data-form="story">
+      <label><span>${e ? 'Изменить историю' : 'Новая история'}</span><input name="title" placeholder="Коротко: о чём история" value="${esc(e?.title || '')}"></label>
+      <label><textarea name="text" rows="${e ? 8 : 3}" placeholder="Место и действие → ставки и чувства → поворот → чем закончилось → «я рассказываю это, потому что…»">${esc(e?.text || '')}</textarea></label>
+      <button class="btn primary small">${e ? 'Сохранить' : 'Добавить'}</button>
+      ${e ? '<button class="btn ghost small" type="button" data-act="story-cancel">Отмена</button>' : ''}
+    </form>
+    ${list.length ? list.map((s) => `<details class="card entry"><summary><b>${esc(s.title)}</b><br><small>Рассказал вживую: ${s.told || 0}${s.text ? '' : ' · текста пока нет'}</small></summary>
+      ${s.text ? `<p>${esc(s.text).replace(/\n/g, '<br>')}</p>` : '<p class="muted small">Допиши историю по шаблону урока 8.2 или 8.5.</p>'}
+      <div class="rw-btns">
+        <button class="btn primary small" data-act="story-told" data-id="${s.id}">Рассказал вживую +1</button>
+        <button class="btn ghost small" data-act="story-edit" data-id="${s.id}">Изменить</button>
+        <button class="btn ghost small" data-act="story-del" data-id="${s.id}">Удалить</button>
+      </div></details>`).join('') : '<p class="muted">Пока пусто. Начни с инвентаризации в уроке 8.1 или добавь первую историю здесь.</p>'}
+  `, { back: '#/more' });
+}
+
+// ───────────── Повторение: карточки через 1, 3, 7 и 21 день ─────────────
+const REP_DAYS = [1, 3, 7, 21];
+function dueRepeats() {
+  const now = new Date(today() + 'T12:00:00');
+  return allLessons().filter((l) => {
+    const s = state.lessons[l.id]; if (!s?.done || !l.quiz?.length) return false;
+    const stage = state.rep[l.id] || 0; if (stage >= REP_DAYS.length) return false;
+    return (now - new Date(s.done + 'T12:00:00')) / 864e5 >= REP_DAYS[stage];
+  });
+}
+function viewRepeat() {
+  const due = dueRepeats();
+  if (!due.length) {
+    const done = allLessons().filter((l) => state.lessons[l.id]?.done);
+    return shell('more', 'Повторение', `<div class="card"><div class="big">На сегодня всё повторено ✓</div>
+      <p class="muted">Каждый пройденный урок возвращается карточками через 1, 3, 7 и 21 день, чтобы приёмы оседали в памяти.</p>
+      <p class="muted small">Пройдено уроков: ${done.length}. Полностью закреплено: ${done.filter((l) => (state.rep[l.id] || 0) >= REP_DAYS.length).length}.</p></div>`, { back: '#/more' });
+  }
+  const l = due[0];
+  const r = (ui.rep && ui.rep.id === l.id) ? ui.rep : (ui.rep = { id: l.id, a: {} });
+  const stage = state.rep[l.id] || 0;
+  return shell('more', 'Повторение', `
+    <p class="muted">Осталось уроков: ${due.length}. Повтор ${stage + 1} из ${REP_DAYS.length}.</p>
+    <div class="card"><div class="kicker">Урок ${l.id}</div><div class="big">${esc(l.title)}</div><div class="phrase">«${esc(l.theory.phrase)}»</div></div>
+    ${l.quiz.map((q, qi) => {
+      const a = r.a[qi];
+      return `<div class="card quiz"><div class="q">${qi + 1}. ${esc(q.q)}</div>
+        ${q.options.map((o, oi) => `<button class="opt ${a === undefined ? '' : oi === q.correct ? 'right' : oi === a ? 'wrong' : 'dim'}" data-act="rep-pick" data-q="${qi}" data-o="${oi}" ${a !== undefined ? 'disabled' : ''}>${esc(o)}</button>`).join('')}
+        ${a !== undefined ? `<div class="why">${a === q.correct ? '✓ ' : '✗ '}${esc(q.why)}</div>` : ''}</div>`;
+    }).join('')}
+    ${Object.keys(r.a).length === l.quiz.length ? `<button class="btn primary" data-act="rep-done" data-id="${l.id}">Дальше</button>` : ''}
+    <a class="btn ghost" href="#/lesson/${l.id}/0">Перечитать теорию урока</a>`, { back: '#/more' });
+}
+
 function viewSettings() {
   const s = state.settings;
   return shell('more', 'Настройки', `
@@ -600,6 +675,8 @@ export async function render() {
     case 'settings': html = viewSettings(); break;
     case 'install': html = viewInstall(); break;
     case 'sync': html = viewSync(a, b); break;
+    case 'stories': html = viewStories(); break;
+    case 'repeat': html = viewRepeat(); break;
     case 'talk': case 'chat': case 'coach': {
       const c = await loadChat();
       html = c.view(r, a, b, { shell });
@@ -617,7 +694,6 @@ export async function render() {
 // ───────────── Действия ─────────────
 const actions = {
   cnt(el) { addCount(el.dataset.k, +el.dataset.n); render(); },
-  'force-open'(el) { state.modules[el.dataset.id] = { opened: today(), forced: true }; save(); render(); },
   'theory-done'(el) { lessonState(el.dataset.id).theory = true; save(); go(`#/lesson/${el.dataset.id}/1`); },
   quiz(el) { ui.quiz.a[+el.dataset.q] = +el.dataset.o; render(); },
   'quiz-done'(el) { lessonState(el.dataset.id).quizDone = true; save(); go(`#/lesson/${el.dataset.id}/2`); },
@@ -629,6 +705,18 @@ const actions = {
     const n = nextLesson(); go(n ? `#/lesson/${n.id}` : '#/course');
   },
   daily(el) { markDaily(el.dataset.k); toast('Отмечено'); go(el.dataset.back || '#/today'); },
+  'rep-pick'(el) { ui.rep.a[+el.dataset.q] = +el.dataset.o; render(); },
+  'rep-done'(el) { state.rep[el.dataset.id] = (state.rep[el.dataset.id] || 0) + 1; ui.rep = null; save(); render(); window.scrollTo(0, 0); },
+  'story-told'(el) {
+    const s = state.stories.find((x) => x.id === el.dataset.id); if (!s) return;
+    s.told = (s.told || 0) + 1; s.mt = Date.now(); addCount('stories', 1); toast(`«${s.title.slice(0, 40)}» — рассказано ${s.told} раз`); render();
+  },
+  'story-edit'(el) { ui.editStory = el.dataset.id; render(); window.scrollTo(0, 0); },
+  'story-cancel'() { ui.editStory = null; render(); },
+  'story-del'(el) {
+    const i = state.stories.findIndex((x) => x.id === el.dataset.id);
+    if (i >= 0 && confirmTwice(el, 'Точно удалить?')) { tombstone(state.stories[i].id); state.stories.splice(i, 1); save(); render(); }
+  },
   ground(el) { ui.ground = +el.dataset.v; render(); },
   'ground-done'() { ui.ground = -1; markDaily('grounding'); go('#/today'); },
   'warmup-start'(el) { el.disabled = true; runWarmup(); },
@@ -715,11 +803,19 @@ const forms = {
   },
   reality(data) {
     if (!data.sit) { toast('Опиши ситуацию'); return; }
-    state.checks.push({ ...data, d: today(), ts: Date.now() });
+    state.checks.push({ ...data, d: today(), ts: Date.now(), m: currentModule()?.id });
     ui.reality = {}; markDaily('reality'); save(); toast('Сохранено в дневник'); go('#/journal');
   },
   settings(data) {
     state.settings.key = data.key.trim(); state.settings.model = data.model; state.settings.name = (data.name || '').trim(); save(); toast('Сохранено');
+  },
+  story(data) {
+    const title = (data.title || '').trim(), text = (data.text || '').trim();
+    if (!title && !text) { toast('Напиши хотя бы, о чём история'); return; }
+    const e = ui.editStory && state.stories.find((s) => s.id === ui.editStory);
+    if (e) Object.assign(e, { title: title || text.slice(0, 60), text, mt: Date.now() });
+    else state.stories.push({ id: uid(), ts: Date.now(), mt: Date.now(), d: today(), told: 0, title: title || text.slice(0, 60), text });
+    ui.editStory = null; save(); toast('Сохранено в банк историй'); render();
   },
   phrase(data) {
     if (!data.t.trim()) return;

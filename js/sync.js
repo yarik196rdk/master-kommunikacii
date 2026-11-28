@@ -83,6 +83,7 @@ export function merge(L, R) {
   out.checks = unionBy(L.checks, R.checks, (x) => x.ts).filter(alive);
   out.chats = unionBy(L.chats, R.chats, (x) => x.id).filter(alive).sort((a, b) => a.ts - b.ts).slice(-60);
   out.myPhrases = unionBy(L.myPhrases, R.myPhrases, (x) => x.t).filter((x) => !dead.has('p:' + x.t));
+  out.stories = unionBy(L.stories, R.stories, (x) => x.id, (x, y) => ((y.mt || 0) > (x.mt || 0) ? y : x)).filter(alive).sort((a, b) => a.ts - b.ts);
   out.modules = { ...R.modules, ...L.modules };
   for (const k of Object.keys(R.modules || {})) if (L.modules?.[k] && R.modules[k].opened < L.modules[k].opened) out.modules[k] = R.modules[k];
   out.lessons = { ...(R.lessons || {}) };
@@ -105,7 +106,7 @@ export function merge(L, R) {
   // Остальные разделы: побеждает более свежая правка
   const mod = { ...(R._mod || {}) };
   for (const [k, t] of Object.entries(L._mod || {})) if (!mod[k] || t >= mod[k]) mod[k] = t;
-  for (const k of ['settings', 'anchor', 'cards', 'ladder', 'cost', 'answers', 'coach']) {
+  for (const k of ['settings', 'anchor', 'cards', 'ladder', 'cost', 'answers', 'coach', 'rep']) {
     const lt = L._mod?.[k] || 0, rt = R._mod?.[k] || 0;
     out[k] = rt > lt ? R[k] : L[k];
   }

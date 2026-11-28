@@ -71,8 +71,8 @@ function viewChat(shell, id) {
   const lesson = c.lesson ? findLesson(c.lesson) : null;
   return shell('talk', `${sc?.emoji || ''} ${esc(sc?.title || 'Диалог')}`, `
     <div class="chat">
-      <div class="scene">${esc(c.custom || sc.scene)}${c.goal ? `<div class="goal-line">🎯 ${esc(c.goal)}</div>` : ''}<div class="muted small">${sc.group ? '' : (c.gender === 'm' ? 'Парень' : 'Девушка') + ' · '}${MOOD_LABEL[c.mood] || ''} · начинаешь ты</div></div>
-      <div id="msgs">${bubbles(c.messages, sc.group)}</div>
+      <div class="scene">${esc(c.custom || sc.scene)}${c.goal ? `<div class="goal-line">🎯 ${esc(c.goal)}</div>` : ''}<div class="muted small">${sc.group ? '' : (c.gender === 'm' ? 'Парень' : 'Девушка') + ' · '}${MOOD_LABEL[c.mood] || ''} · ${sc.opening ? 'начинает собеседник' : 'начинаешь ты'}</div></div>
+      <div id="msgs">${bubbles(sc.opening ? [{ role: 'assistant', content: sc.opening }, ...c.messages] : c.messages, sc.group)}</div>
       <div id="hint-box">${c.hint ? hintHTML(c.hint) : ''}</div>
       <div id="debrief-box">${c.debrief ? `<div class="card debrief">${md(c.debrief)}</div>` : ''}</div>
     </div>
@@ -126,7 +126,7 @@ export function afterRender() {
 // ───── Вызовы Claude ─────
 function transcript(c) {
   const sc = scOf(c.scenario);
-  return `Сцена: ${c.custom || sc.scene}\n\n` + c.messages.map((m) => (m.role === 'user' ? 'Пользователь: ' : 'Собеседник: ') + m.content).join('\n');
+  return `Сцена: ${c.custom || sc.scene}\n\n` + (sc.opening ? 'Собеседник: ' + sc.opening + '\n' : '') + c.messages.map((m) => (m.role === 'user' ? 'Пользователь: ' : 'Собеседник: ') + m.content).join('\n');
 }
 function addBubble(role, html) {
   const d = document.createElement('div');
@@ -152,7 +152,7 @@ async function sendRole(c, text) {
     const reply = await ai.ask({
       key: state.settings.key, model: state.settings.model,
       system: ai.rolePrompt(sc, { gender: c.gender, mood: c.mood, custom: c.custom }),
-      messages: c.messages, effort: 'low', maxTokens: 2000,
+      messages: sc.opening ? [{ role: 'user', content: '(Сцена начинается.)' }, { role: 'assistant', content: sc.opening }, ...c.messages] : c.messages, effort: 'low', maxTokens: 2000,
       onText: (t) => { out.innerHTML = md(t); window.scrollTo(0, document.body.scrollHeight); },
     });
     c.messages.push({ role: 'assistant', content: reply });
@@ -224,7 +224,7 @@ registerActions({
     lock(true);
     try {
       const text = await ai.ask({
-        key: state.settings.key, model: state.settings.model, system: ai.hintPrompt(), effort: 'low', maxTokens: 1500,
+        key: state.settings.key, model: state.settings.model, system: ai.hintPrompt(scOf(c.scenario)?.focus), effort: 'low', maxTokens: 1500,
         messages: [{ role: 'user', content: transcript(c) + (c.messages.length ? '\n\nЧто сказать дальше?' : '\n\nРазговор ещё не начался. Как лучше начать?') }],
         onText: (t) => { box.innerHTML = `<div class="card hint">${md(t)}</div>`; },
       });
@@ -247,7 +247,7 @@ registerActions({
     lock(true);
     try {
       const text = await ai.ask({
-        key: state.settings.key, model: state.settings.model, system: ai.debriefPrompt(c.goal), effort: 'medium', maxTokens: 4000,
+        key: state.settings.key, model: state.settings.model, system: ai.debriefPrompt(c.goal, scOf(c.scenario)?.check), effort: 'medium', maxTokens: 4000,
         messages: [{ role: 'user', content: transcript(c) + '\n\nСделай разбор.' }],
         onText: (t) => { box.innerHTML = `<div class="card debrief">${md(t)}</div>`; },
       });

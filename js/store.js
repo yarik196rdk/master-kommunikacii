@@ -16,6 +16,8 @@ const DEFAULT = () => ({
   anchor: { memory: '', word: '', gesture: '' },
   cards: ['', '', '', '', ''],
   myPhrases: [],
+  stories: [],
+  rep: {},
   answers: {},
   chats: [],
   coach: [],
@@ -42,7 +44,7 @@ function load() {
 }
 
 // Разделы, где при синхронизации побеждает последняя правка
-const LWW = ['settings', 'anchor', 'cards', 'ladder', 'cost', 'answers', 'coach'];
+const LWW = ['settings', 'anchor', 'cards', 'ladder', 'cost', 'answers', 'coach', 'rep'];
 let snaps = {};
 const snap = () => { snaps = Object.fromEntries(LWW.map((k) => [k, JSON.stringify(state[k])])); };
 snap();

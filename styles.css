@@ -341,3 +341,15 @@ body.chat-mode .tabs { display: none; }
 .toast { position: fixed; left: 50%; bottom: calc(var(--tabh) + env(safe-area-inset-bottom) + 26px); transform: translate(-50%, 20px); opacity: 0; background: var(--ink); color: var(--bg2); padding: 11px 18px; border-radius: 16px; font-size: 14px; z-index: 60; transition: .25s; max-width: calc(100% - 32px); text-align: center; font-weight: 600; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 body.chat-mode .toast { bottom: 150px; }
+
+/* Нить разговора, диалог, конструктор */
+.chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chip.right { background: var(--ok-soft); border-color: var(--ok); }
+.chip.wrong { background: var(--bad-soft); border-color: var(--bad); }
+.chip.miss { border: 1.5px dashed var(--ok); }
+.chip.dim { opacity: .55; }
+.thread .deck { margin: 10px 0; }
+.card.dialog p { margin: 6px 0; font-size: 15px; }
+.builder label { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.builder label > span { font-size: 14px; font-weight: 620; }
+.builder textarea { width: 100%; }
